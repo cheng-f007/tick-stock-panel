@@ -1832,33 +1832,13 @@ class StrategyEngine:
             exprs.append(pl.col("turnover_rate") <= bf["turnover_max"])
         if bf.get("exclude_st") and "name" in df.columns:
             exprs.append(~pl.col("name").str.contains("(?i)ST|\\*ST|退"))
-        # 板块过滤
+        # 板块过滤 (抽到 board_filter 与监控中心共用, 保持原代码前缀语义不变)
         boards = bf.get("boards")
         if boards and isinstance(boards, list) and len(boards) > 0:
-            board_exprs: list[pl.Expr] = []
-            for b in boards:
-                if b == "沪主板":
-                    board_exprs.append(pl.col("symbol").str.starts_with("60"))
-                elif b == "深主板":
-                    board_exprs.append(
-                        pl.col("symbol").str.starts_with("00")
-                        | pl.col("symbol").str.starts_with("001")
-                    )
-                elif b == "创业板":
-                    board_exprs.append(
-                        pl.col("symbol").str.starts_with("300")
-                        | pl.col("symbol").str.starts_with("301")
-                        | pl.col("symbol").str.starts_with("302")
-                    )
-                elif b == "科创板":
-                    board_exprs.append(
-                        pl.col("symbol").str.starts_with("688")
-                        | pl.col("symbol").str.starts_with("689")
-                    )
-                elif b == "北交所":
-                    board_exprs.append(pl.col("symbol").str.contains(r"\.BJ$"))
-            if board_exprs:
-                exprs.append(pl.any_horizontal(board_exprs))
+            from app.strategy.board_filter import boards_expr
+            board_expr = boards_expr(boards)
+            if board_expr is not None:
+                exprs.append(board_expr)
         if exprs:
             return pl.all_horizontal(exprs)
         return None

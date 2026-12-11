@@ -200,6 +200,7 @@ export function Monitor() {
   return (
     <div className="flex flex-col h-full">
       <PageHeader title="监控中心" subtitle="实时信号与规则管理" />
+      <MonitorScopeBar />
       {realtimeUnavailable && (
         <div className="px-5 pb-1">
           <div className="mx-auto flex max-w-7xl items-center gap-2.5 rounded-xl border border-warning/30 bg-warning/[0.06] px-4 py-2.5">
@@ -321,6 +322,87 @@ export function Monitor() {
         fields={monitorExtFields}
         onClose={() => setExtConfigOpen(false)}
       />
+    </div>
+  )
+}
+
+/** 全局监测板块范围: 对所有监控规则与统计生效, 仅作用于 A 股个股(ETF/指数不受影响)。 */
+const MONITOR_BOARDS = ['沪主板', '深主板', '创业板', '科创板', '北交所'] as const
+const MAIN_BOARDS = ['沪主板', '深主板']
+
+function MonitorScopeBar() {
+  const qc = useQueryClient()
+  const { data: prefs } = usePreferences()
+  // 后端归一: 空数组 = 全部板块(不过滤)
+  const selected: string[] = prefs?.monitor_boards ?? []
+  const selectedKey = selected.join('|')
+
+  const saveMut = useMutation({
+    mutationFn: (boards: string[]) => api.updateRealtimeMonitorConfig({ monitor_boards: boards }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: QK.preferences }),
+  })
+
+  // 直接以服务端值为准(乐观更新交给 mutation 失效回填), 避免本地 draft 与服务端漂移
+  const toggleBoard = (board: string) => {
+    const active = selected.includes(board)
+    const next = active ? selected.filter(b => b !== board) : [...selected, board]
+    const normalized = next.length === MONITOR_BOARDS.length ? [] : next
+    saveMut.mutate(normalized)
+  }
+
+  const applyMainOnly = () => {
+    // 已处于仅主板 → 再点恢复全部; 否则切到仅主板
+    const isMainOnly = selected.length === MAIN_BOARDS.length
+      && MAIN_BOARDS.every(b => selected.includes(b))
+    saveMut.mutate(isMainOnly ? [] : [...MAIN_BOARDS])
+  }
+
+  const isMainOnly = selected.length === MAIN_BOARDS.length
+    && MAIN_BOARDS.every(b => selected.includes(b))
+
+  return (
+    <div className="px-5 pb-1">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border/60 bg-surface/40 px-4 py-2">
+        <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-secondary">
+          <Tags className="h-3.5 w-3.5 text-accent" />
+          监测范围
+        </span>
+        <button
+          onClick={applyMainOnly}
+          className={cn(
+            'shrink-0 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
+            isMainOnly
+              ? 'border-accent/50 bg-accent/15 text-accent'
+              : 'border-border/60 text-muted hover:border-accent/40 hover:text-accent',
+          )}
+        >
+          仅沪深主板
+        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {MONITOR_BOARDS.map(board => {
+            // 空数组(未配置)= 全部板块, 此时每个板块都应显示为选中
+            const active = selectedKey === '' || selected.includes(board)
+            return (
+              <button
+                key={board}
+                onClick={() => toggleBoard(board)}
+                className={cn(
+                  'rounded-md border px-1.5 py-0.5 text-[10px] transition-colors',
+                  active
+                    ? 'border-accent/40 bg-accent/10 text-accent'
+                    : 'border-border/60 text-muted hover:border-accent/30 hover:text-foreground',
+                )}
+              >
+                {board}
+              </button>
+            )
+          })}
+        </div>
+        <span className="text-[10px] text-muted/70">
+          {selectedKey === '' ? '当前：全部板块' : `当前：${selected.join('、')}`} · 仅作用于 A 股个股，ETF/指数不受影响
+        </span>
+        {saveMut.isPending && <span className="ml-auto text-[10px] text-warning">保存中…</span>}
+      </div>
     </div>
   )
 }

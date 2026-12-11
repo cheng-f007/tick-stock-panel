@@ -629,6 +629,22 @@ class MonitorRuleEngine:
             except DailyIntegrityError:
                 return []
 
+        # 全局监测板块范围 (监控中心设置): 仅对 A 股个股生效, ETF/指数不受影响。
+        # 放在规则循环与 matrix 预计算之前, 使所有规则与统计口径统一继承。
+        if asset_type == "stock":
+            from app.services import preferences as _prefs
+            from app.strategy.board_filter import boards_expr
+            _scope_boards = _prefs.get_monitor_boards()
+            if _scope_boards:
+                _board_mask = boards_expr(_scope_boards)
+                if _board_mask is not None and "symbol" in df.columns:
+                    _before = df.height
+                    df = df.filter(_board_mask)
+                    if df.is_empty():
+                        return []
+                    logger.debug("监控板块范围 %s: %d -> %d 只",
+                                 _scope_boards, _before, df.height)
+
         now = time.time()
         events: list[dict] = []
         # 原子化: reset 轮 (股票轮) 时先把本轮结果写到临时容器, 算完后一次性替换
@@ -989,6 +1005,17 @@ class MonitorRuleEngine:
         ]
         if not rules:
             return []
+
+        # 全局监测板块范围同样作用于异动监控 (rows 为 dict 列表, 走纯 Python 判断)
+        from app.services import preferences as _prefs
+        from app.strategy.board_filter import symbol_in_boards
+        _scope_boards = _prefs.get_monitor_boards()
+        if _scope_boards:
+            rows = [r for r in rows
+                    if symbol_in_boards(str(r.get("symbol") or ""), _scope_boards)]
+            if not rows:
+                return []
+
         timestamp = time.time() if now is None else now
         events: list[dict] = []
         for rule in rules:

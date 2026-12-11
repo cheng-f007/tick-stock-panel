@@ -1362,6 +1362,42 @@ def get_strategy_monitor_ids() -> list[str]:
     return load().get("strategy_monitor_ids", [])
 
 
+# ── 监控中心: 全局监测板块范围 ─────────────────────────────────
+# 默认全部板块 (= 不过滤, 保持历史行为); 设为 ["沪主板","深主板"] 即「仅沪深主板」。
+_MONITOR_BOARDS_ALL = ("沪主板", "深主板", "创业板", "科创板", "北交所")
+
+
+def get_monitor_boards() -> list[str]:
+    """返回监控中心允许监测的板块列表。空列表 = 不过滤(全部板块)。
+
+    历史配置无此键时返回全部板块 (= 不过滤)。读取时过滤掉未知板块名,
+    防止手工改 preferences.json 写入脏值导致规则误判。
+    """
+    from app.strategy.board_filter import ALL_BOARDS
+
+    raw = load().get("monitor_boards", None)
+    if not isinstance(raw, list):
+        return []  # 未配置 / 旧配置 → 全部板块
+    cleaned = [b for b in raw if b in ALL_BOARDS]
+    # 全部板块等价于不过滤, 归一为空列表避免无谓计算
+    if len(cleaned) == len(ALL_BOARDS):
+        return []
+    return cleaned
+
+
+def set_monitor_boards(boards: list[str] | None) -> list[str]:
+    """保存监控板块范围。传 None 或全部板块 → 存空列表(不过滤)。"""
+    from app.strategy.board_filter import ALL_BOARDS
+
+    if not isinstance(boards, list):
+        boards = []
+    cleaned = [b for b in boards if b in ALL_BOARDS]
+    if len(cleaned) == len(ALL_BOARDS):
+        cleaned = []
+    save({"monitor_boards": cleaned})
+    return cleaned
+
+
 def set_realtime_monitor_config(cfg: dict) -> dict:
     """批量更新实时监控配置。"""
     updates = {}
@@ -1393,6 +1429,16 @@ def set_realtime_monitor_config(cfg: dict) -> dict:
             "concept": _normalize_ext_field(raw.get("concept")),
             "industry": _normalize_ext_field(raw.get("industry")),
         }
+    if "monitor_boards" in cfg:
+        # 全局监测板块范围: 允许前端一次保存 (预设「仅沪深主板」或自定义复选)
+        raw_boards = cfg["monitor_boards"]
+        if not isinstance(raw_boards, list):
+            raw_boards = []
+        from app.strategy.board_filter import ALL_BOARDS
+        cleaned = [b for b in raw_boards if b in ALL_BOARDS]
+        if len(cleaned) == len(ALL_BOARDS):
+            cleaned = []
+        updates["monitor_boards"] = cleaned
     if updates:
         save(updates)
     return get_realtime_monitor_config()
@@ -1410,6 +1456,7 @@ def get_realtime_monitor_config() -> dict:
         "minute_refresh_enabled": get_minute_refresh_enabled(),
         "minute_refresh_interval": get_minute_refresh_interval(),
         "monitor_ext_fields": get_monitor_ext_fields(),
+        "monitor_boards": get_monitor_boards(),
     }
 
 

@@ -2610,6 +2610,8 @@ export interface Preferences {
   minute_intraday_refresh: boolean
   minute_intraday_refresh_interval: number
   monitor_ext_fields: { concept: MonitorExtFieldItem | null; industry: MonitorExtFieldItem | null }
+  /** 监控中心全局板块范围; 空数组=全部板块(不过滤), ["沪主板","深主板"]=仅沪深主板 */
+  monitor_boards?: string[]
 }
 
 export interface EmailSmtpConfig {
@@ -3371,6 +3373,7 @@ export const api = {
     minute_intraday_refresh?: boolean
     minute_intraday_refresh_interval?: number
     monitor_ext_fields?: { concept: MonitorExtFieldItem | null; industry: MonitorExtFieldItem | null }
+    monitor_boards?: string[]
   }) =>
     request<{
       sse_refresh_pages: Record<string, boolean>
@@ -3380,6 +3383,7 @@ export const api = {
       minute_intraday_refresh: boolean
       minute_intraday_refresh_interval: number
       monitor_ext_fields: { concept: MonitorExtFieldItem | null; industry: MonitorExtFieldItem | null }
+      monitor_boards: string[]
     }>('/api/settings/preferences/realtime-monitor', {
       method: 'PUT',
       body: JSON.stringify(cfg),

@@ -705,6 +705,7 @@ def get_preferences() -> dict:
         "stock_info_bar_layout": preferences.load().get("stock_info_bar_layout"),
         "minute_intraday_refresh_interval": preferences.get_minute_intraday_refresh_interval(),
         "monitor_ext_fields": preferences.get_monitor_ext_fields(),
+        "monitor_boards": preferences.get_monitor_boards(),
         "nav_order": preferences.get_nav_order(),
         "nav_hidden": preferences.get_nav_hidden(),
         "nav_layout": preferences.get_nav_layout(),
