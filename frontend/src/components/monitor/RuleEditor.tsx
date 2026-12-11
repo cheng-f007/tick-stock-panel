@@ -43,6 +43,13 @@ const SECTOR_KIND_OPTIONS: Array<{ key: SectorKind; label: string; icon: typeof 
   { key: 'industry', label: '行业板块', icon: Building2 },
 ]
 
+/** scope=all 个股规则可剔除的板块 (顺序与后端 board_filter.ALL_BOARDS 一致) */
+const EXCLUDABLE_BOARDS = ['沪主板', '深主板', '创业板', '科创板', '北交所'] as const
+/** 预设: 仅深主板 = 剔除除深主板外的全部板块 */
+const EXCLUDE_EXCEPT_DEEP_MAIN = EXCLUDABLE_BOARDS.filter(b => b !== '深主板') as string[]
+/** 预设: 仅沪深主板 = 剔除创业板/科创板/北交所 */
+const EXCLUDE_EXCEPT_MAIN = ['创业板', '科创板', '北交所']
+
 const STRATEGY_SOURCE_META = {
   builtin: { label: '内置', className: 'border-accent/25 bg-accent/10 text-accent' },
   custom: { label: '自定义', className: 'border-emerald-400/25 bg-emerald-400/10 text-emerald-400' },
@@ -1252,7 +1259,55 @@ export function RuleEditor({ rule, preset, simple, onClose, onSaved }: Props) {
               )}
             </div>
           )}
-          {draft.scope === 'all' && <span className="text-[11px] text-muted">对全市场所有标的生效</span>}
+          {draft.scope === 'all' && (
+            assetType !== 'stock' ? (
+              <span className="text-[11px] text-muted">对全市场所有标的生效</span>
+            ) : (
+              <div className="min-w-0 flex-1 space-y-1.5 rounded border border-border/60 bg-base/50 px-2.5 py-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                  <span className="text-[10px] text-muted/70 shrink-0">板块剔除</span>
+                  <button type="button"
+                    onClick={() => setDraft(d => ({ ...d, basic_filter: { ...d.basic_filter, exclude_boards: EXCLUDE_EXCEPT_DEEP_MAIN } }))}
+                    className="h-6 rounded border border-accent/40 bg-accent/10 px-1.5 text-[10px] text-accent hover:bg-accent/20 transition-colors">
+                    仅深主板
+                  </button>
+                  <button type="button"
+                    onClick={() => setDraft(d => ({ ...d, basic_filter: { ...d.basic_filter, exclude_boards: EXCLUDE_EXCEPT_MAIN } }))}
+                    className="h-6 rounded border border-border px-1.5 text-[10px] text-secondary hover:border-accent/40 hover:text-accent transition-colors">
+                    仅沪深主板
+                  </button>
+                  <button type="button"
+                    onClick={() => setDraft(d => {
+                      const { exclude_boards: _drop, ...rest } = d.basic_filter ?? {}
+                      return { ...d, basic_filter: rest }
+                    })}
+                    className="h-6 rounded border border-border px-1.5 text-[10px] text-muted hover:text-foreground transition-colors">
+                    全部板块
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {EXCLUDABLE_BOARDS.map(board => {
+                    const excluded = (draft.basic_filter?.exclude_boards ?? []).includes(board)
+                    return (
+                      <label key={board} className="flex items-center gap-1 cursor-pointer">
+                        <input type="checkbox" checked={excluded}
+                          onChange={e => {
+                            const cur = draft.basic_filter?.exclude_boards ?? []
+                            const next = e.target.checked ? [...cur, board] : cur.filter(b => b !== board)
+                            setDraft(d => ({ ...d, basic_filter: { ...d.basic_filter, exclude_boards: next } }))
+                          }}
+                          className="h-3 w-3 accent-[hsl(var(--accent))]" />
+                        <span className={`text-[10px] ${excluded ? 'text-muted line-through' : 'text-secondary'}`}>剔除{board}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+                <div className="text-[10px] text-muted/60 leading-relaxed">
+                  勾选即剔除该板块；留空=不剔除。仅对 A 股个股生效，与全局监测范围叠加取交集。
+                </div>
+              </div>
+            )
+          )}
           {draft.scope === 'sector' && <span className="text-[11px] text-muted/60">板块精确过滤(开发中,当前等同全市场)</span>}
         </div>
       </div>}

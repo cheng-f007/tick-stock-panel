@@ -67,6 +67,31 @@ def boards_expr(boards: list[str] | tuple[str, ...] | None) -> pl.Expr | None:
     return pl.any_horizontal(exprs)
 
 
+def excluded_boards_expr(exclude: list[str] | tuple[str, ...] | None) -> pl.Expr | None:
+    """构建「剔除指定板块」掩码: 命中 exclude 中任一板块则为 False。
+
+    与 boards_expr 共用同一套代码规则 (经 boards_expr 取反), 保证口径一致。
+    典型用法: 排除创业板/科创板/北交所 → 只留沪深主板。
+    返回 None 表示不剔除 (exclude 为空)。
+    """
+    if not exclude:
+        return None
+    keep = boards_expr(exclude)
+    if keep is None:
+        return None
+    return ~keep
+
+
+def symbol_not_in_boards(symbol: str, exclude: list[str] | tuple[str, ...] | None) -> bool:
+    """单个代码是否未被 exclude 中任一板块剔除 (纯 Python 版)。
+
+    与 excluded_boards_expr / symbol_in_boards 共用代码规则, 供 dict 行数据使用。
+    """
+    if not exclude:
+        return True
+    return not symbol_in_boards(symbol, exclude)
+
+
 def symbol_in_boards(symbol: str, boards: list[str] | tuple[str, ...] | None) -> bool:
     """判断单个代码是否属于 boards 中任一板块 (纯 Python 版)。
 

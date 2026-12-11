@@ -1417,6 +1417,8 @@ export interface VDBasicFilter {
   float_cap_max?: number | null             // 流通市值上限 (元)
   amount_min?: number | null                // 当日成交额下限 (元)
   exclude_st?: boolean                      // 剔除 ST
+  /** 剔除的板块 (沪主板/深主板/创业板/科创板/北交所); 空=不剔除, 仅 scope=all 个股规则生效 */
+  exclude_boards?: string[]
 }
 
 export interface MonitorRuleOptions {

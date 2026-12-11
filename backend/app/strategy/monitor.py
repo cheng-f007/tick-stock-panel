@@ -1210,11 +1210,34 @@ class MonitorRuleEngine:
 
         return events
 
-    @staticmethod
-    def _apply_scope(df: pl.DataFrame, rule: dict) -> pl.DataFrame:
-        """按 scope 过滤 DataFrame。"""
+    def _apply_scope(self, df: pl.DataFrame, rule: dict) -> pl.DataFrame:
+        """按 scope 过滤 DataFrame。
+
+        scope=all 时叠加规则级基础过滤: 板块剔除 (exclude_boards) 与 ST 剔除
+        (exclude_st)。沿用 basic_filter 字段, 与策略/轮询放量口径一致; 仅对
+        A 股个股生效, ETF/指数规则不受板块语义影响。
+        """
         scope = rule.get("scope", "symbols")
         if scope == "all":
+            # 规则级板块/ST 剔除 (仅个股)。空 basic_filter 时零开销直接返回。
+            bf = rule.get("basic_filter") or {}
+            if bf and rule.get("asset_type", "stock") == "stock" and "symbol" in df.columns:
+                excluded = bf.get("exclude_boards") or []
+                masks: list[pl.Expr] = []
+                if excluded:
+                    from app.strategy.board_filter import excluded_boards_expr
+                    board_mask = excluded_boards_expr(excluded)
+                    if board_mask is not None:
+                        masks.append(board_mask)
+                if bf.get("exclude_st") and self._name_map:
+                    st_symbols = [
+                        sym for sym, name in self._name_map.items()
+                        if name and "ST" in str(name).upper()
+                    ]
+                    if st_symbols:
+                        masks.append(~pl.col("symbol").is_in(st_symbols))
+                if masks:
+                    return df.filter(pl.all_horizontal(masks))
             return df
         if scope == "symbols":
             syms = rule.get("symbols", [])
