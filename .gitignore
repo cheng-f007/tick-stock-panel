@@ -102,9 +102,11 @@ CLAUDE.md
 docs/zhihu/
 
 # ===== 用户自定义策略(私有,不开源) =====
-# 本部署定制: 通达信转译策略(tdx_*.py)为代码产物需入库, 其余自定义策略仍私有排除。
+# 本部署定制: 通达信转译(tdx_*.py)与 trade-platform 转译(tp_*.py)为代码产物需入库,
+# 其余自定义策略仍私有排除。
 data/strategies/custom/*
 !data/strategies/custom/tdx_*.py
+!data/strategies/custom/tp_*.py
 
 # ===== 临时 / 调试产物 =====
 backend._recheck*.py

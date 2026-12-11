@@ -538,7 +538,9 @@ class _BacktestJob:
 _running_jobs: dict[str, _BacktestJob] = {}
 _jobs_lock = threading.Lock()
 _JOB_TTL = 300  # 完成后保留 5 分钟
-_MAX_ACTIVE_JOBS = 32
+# 安全加固 M-3: 原 32 个并发回测足以耗尽内存(每任务 ~61MB 矩阵)。
+# 收紧到 2 — 后台批量脚本仍是串行提交, 不受影响; 超出的请求由 WorkBusyError 排队拒绝。
+_MAX_ACTIVE_JOBS = 2
 _MAX_FINISHED_JOBS = 16
 
 

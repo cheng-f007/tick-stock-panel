@@ -50,11 +50,12 @@ class SubmissionLimiter:
         self._sessions: OrderedDict[str, deque] = OrderedDict()
 
     def check(self, credential: str | None) -> None:
-        if not credential:
-            return  # Local password-free deployments keep their existing behavior.
+        # 安全加固 M-3: 无密码的本机部署也纳入限流(固定 key), 防单用户误操作
+        # 密集提交重任务导致资源耗尽。原逻辑 credential 为空直接 return。
         from app.services.shared_work import WorkBusyError
 
-        key = hashlib.sha256(credential.encode()).hexdigest()
+        effective = credential or "local-no-auth"
+        key = hashlib.sha256(effective.encode()).hexdigest()
         now = self._clock()
         with self._lock:
             times = self._sessions.setdefault(key, deque())
@@ -75,4 +76,4 @@ def admit_request(request, cookie_name: str) -> None:
     credential = getattr(request, "cookies", {}).get(cookie_name)
     if not credential:
         credential = getattr(request, "headers", {}).get("authorization")
-    submissions.check(credential)
+    submissions.check(credential)  # 无凭据时用 "local-no-auth" 固定 key, 仍受限流(M-3)

@@ -31,8 +31,9 @@ _PBKDF2_ITER = 200_000
 _SALT_LEN = 16
 _TOKEN_BYTES = 32
 
-# 会话有效期: 30 天(自托管单用户, 长一点减少重登频率)
-SESSION_TTL = 30 * 24 * 3600
+# 会话有效期: 24 小时(安全加固 M-2: 原 30 天过长, 令牌泄漏后长期可用)。
+# 过半有效期后滑动续期, 兼顾安全与登录体验。
+SESSION_TTL = 24 * 3600
 
 _lock = threading.RLock()
 # 内存中的有效会话: { token: expire_ts }。进程重启后从磁盘恢复。
@@ -198,17 +199,22 @@ def revoke_session(token: str) -> None:
 
 
 def is_valid_session(token: str) -> bool:
-    """检查会话是否有效(存在且未过期)。过期则清理。"""
+    """检查会话是否有效(存在且未过期)。过期则清理; 过半时滑动续期(M-2)。"""
     if not token:
         return False
+    now = time.time()
     with _lock:
         expire = _sessions.get(token)
         if expire is None:
             return False
-        if time.time() > expire:
+        if now > expire:
             _sessions.pop(token, None)
             _persist_sessions_locked()
             return False
+        # 滑动续期: 剩余有效期不足一半时续期, 避免每次请求都写盘
+        if now > expire - SESSION_TTL / 2:
+            _sessions[token] = now + SESSION_TTL
+            _persist_sessions_locked()
         return True
 
 
