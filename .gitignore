@@ -45,6 +45,11 @@ backend/data/**
 !backend/data/.gitkeep
 data/**
 !data/.gitkeep
+# 本部署定制: 通达信转译策略属于代码产物, 需入库; 其余 data/ 内容仍排除。
+# gitignore 否定规则必须逐层放行父目录, 否则深层 ! 不生效。
+!data/strategies/
+!data/strategies/custom/
+!data/strategies/custom/*.py
 # data/ 下所有内容(含 ext_data 概念/行业)均不入库:
 #   - 用户运行时数据 (K线/财务/自选/回测等) 本就不该进 git
 #   - 概念/行业改为「首次启动自动从远程接口拉取」(见 app/services/ext_presets.py)
@@ -97,7 +102,9 @@ CLAUDE.md
 docs/zhihu/
 
 # ===== 用户自定义策略(私有,不开源) =====
-data/strategies/custom/
+# 本部署定制: 通达信转译策略(tdx_*.py)为代码产物需入库, 其余自定义策略仍私有排除。
+data/strategies/custom/*
+!data/strategies/custom/tdx_*.py
 
 # ===== 临时 / 调试产物 =====
 backend._recheck*.py
