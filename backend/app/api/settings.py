@@ -1399,6 +1399,7 @@ class RealtimeMonitorConfigIn(BaseModel):
     minute_refresh_enabled: bool | None = None
     minute_refresh_interval: int | None = None
     monitor_ext_fields: dict | None = None
+    monitor_boards: list[str] | None = None
 
 
 @router.put("/preferences/realtime-monitor")
