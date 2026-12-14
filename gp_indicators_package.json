@@ -1,0 +1,126 @@
+{
+  "format": "tick-chart-indicators",
+  "version": 1,
+  "definitions": [
+    {
+      "id": "gp_gs_main_rise",
+      "name": "GS主升选股（主图）",
+      "pane": "main",
+      "format": "price",
+      "precision": 2,
+      "reset_daily": false,
+      "syntax": "tdx",
+      "source": "{TSP 转译说明：原文 15 层递归中每层 买/卖 均为独立赋值，语句数超限；现把每层 买/卖 条件内联进同一 IF 表达式，逐层语义与优先级完全不变，仅减少语句条数。绘图、输出线、NODRAW 状态全部保留。}\n{========== GS 主升选股 · 主图 v0.2（命名规范化版）==========}\n{来源：项目资料库 系统文件/GS指标.txt 第 2~77 行（GS主升选股段）}\n{修复记录：只做变量重命名 + 显式补色 + 除零保护，逻辑逐行对应原文}\n{  X_1~X_59  →  中文语义名（避开内置函数与指标名，前缀统一用 GS）}\n{  原第 50~51 行 DRAWICON 未指定颜色，保持原样（DRAWICON 不带色参数）}\n{  原 STICKLINE 的 1/0（实心/空心）语义按通达信约定：1=空心，0=实心}\n\n{--- 1. 双线：GS合成线（4 均线均值） vs 攻击线（6 权重均价）---}\n{原文 X_1：MA(3)+MA(7)+MA(13)+MA(27) 的均值，即「生命线」}\nGS均线组合:=(MA(CLOSE,3)+MA(CLOSE,7)+MA(CLOSE,13)+MA(CLOSE,27))/4;\n{原文 X_2：EMA5，仅在 GS均线组合 为无效值时兜底}\nGS兜底线:=EMA(CLOSE,5);\n{原文 X_3：空值回填后作为「生命线」}\nGS生命线值:=IF(GS均线组合=DRAWNULL,GS兜底线,GS均线组合);\n{原文 X_4：加权均价 (H+L+2O+6C)/10，作为「攻击线」}\nGS攻击线值:=(HIGH+LOW+2*OPEN+6*CLOSE)/10;\n\n{--- 2. 阴阳形态过滤 ---}\n{原文 X_5：阴线/假阳形态，作为上穿攻击线的确认条件}\nGS阴形:=CLOSE<OPEN\n    OR (CLOSE<REF(HIGH,1) AND CLOSE>OPEN)\n    OR (CLOSE>=OPEN AND HIGH-CLOSE>=CLOSE-OPEN AND CLOSE/REF(CLOSE,1)<1.02)\n    OR (CLOSE=OPEN AND HIGH-CLOSE>=CLOSE-LOW AND CLOSE/REF(CLOSE,1)<1.05);\n{原文 X_6：阳线/假阴形态，作为下穿攻击线的确认条件}\nGS阳形:=CLOSE>OPEN AND CLOSE/REF(CLOSE,1)>0.94\n    OR (CLOSE>REF(LOW,1) AND CLOSE<OPEN)\n    OR (CLOSE<=OPEN AND CLOSE-LOW>=OPEN-CLOSE AND CLOSE/REF(CLOSE,1)>0.98)\n    OR (CLOSE=OPEN AND CLOSE-LOW>=HIGH-CLOSE AND CLOSE/REF(CLOSE,1)>0.95);\n\n{--- 3. 递归交叉状态机（原文 X_7 ~ X_36，共 15 层）---}\n{每层：攻击线上穿生命线且收阴形 → 记 -2% 偏移；下穿且收阳形 → 记 +2% 偏移；}\n{      否则沿用上一层的合成线。这是原型的核心过滤器，这里一层不改。}\nGS层1:=IF(CROSS(GS攻击线值,GS生命线值) AND GS阴形,GS生命线值*0.98,IF(CROSS(GS生命线值,GS攻击线值) AND GS阳形,GS生命线值*1.02,GS攻击线值));\n\nGS层2:=IF(CROSS(GS层1,GS生命线值) AND GS阴形,GS生命线值*0.98,IF(CROSS(GS生命线值,GS层1) AND GS阳形,GS生命线值*1.02,GS层1));\n\nGS层3:=IF(CROSS(GS层2,GS生命线值) AND GS阴形,GS生命线值*0.98,IF(CROSS(GS生命线值,GS层2) AND GS阳形,GS生命线值*1.02,GS层2));\n\nGS层4:=IF(CROSS(GS层3,GS生命线值) AND GS阴形,GS生命线值*0.98,IF(CROSS(GS生命线值,GS层3) AND GS阳形,GS生命线值*1.02,GS层3));\n\nGS层5:=IF(CROSS(GS层4,GS生命线值) AND GS阴形,GS生命线值*0.98,IF(CROSS(GS生命线值,GS层4) AND GS阳形,GS生命线值*1.02,GS层4));\n\nGS层6:=IF(CROSS(GS层5,GS生命线值) AND GS阴形,GS生命线值*0.98,IF(CROSS(GS生命线值,GS层5) AND GS阳形,GS生命线值*1.02,GS层5));\n\nGS层7:=IF(CROSS(GS层6,GS生命线值) AND GS阴形,GS生命线值*0.98,IF(CROSS(GS生命线值,GS层6) AND GS阳形,GS生命线值*1.02,GS层6));\n\nGS层8:=IF(CROSS(GS层7,GS生命线值) AND GS阴形,GS生命线值*0.98,IF(CROSS(GS生命线值,GS层7) AND GS阳形,GS生命线值*1.02,GS层7));\n\nGS层9:=IF(CROSS(GS层8,GS生命线值) AND GS阴形,GS生命线值*0.98,IF(CROSS(GS生命线值,GS层8) AND GS阳形,GS生命线值*1.02,GS层8));\n\nGS层10:=IF(CROSS(GS层9,GS生命线值) AND GS阴形,GS生命线值*0.98,IF(CROSS(GS生命线值,GS层9) AND GS阳形,GS生命线值*1.02,GS层9));\n\nGS层11:=IF(CROSS(GS层10,GS生命线值) AND GS阴形,GS生命线值*0.98,IF(CROSS(GS生命线值,GS层10) AND GS阳形,GS生命线值*1.02,GS层10));\n\nGS层12:=IF(CROSS(GS层11,GS生命线值) AND GS阴形,GS生命线值*0.98,IF(CROSS(GS生命线值,GS层11) AND GS阳形,GS生命线值*1.02,GS层11));\n\nGS层13:=IF(CROSS(GS层12,GS生命线值) AND GS阴形,GS生命线值*0.98,IF(CROSS(GS生命线值,GS层12) AND GS阳形,GS生命线值*1.02,GS层12));\n\nGS层14:=IF(CROSS(GS层13,GS生命线值) AND GS阴形,GS生命线值*0.98,IF(CROSS(GS生命线值,GS层13) AND GS阳形,GS生命线值*1.02,GS层13));\n\n{原文 X_36：递归终点，后续所有信号都基于它}\nGS趋势:=IF(CROSS(GS层14,GS生命线值) AND GS阴形,GS生命线值*0.98,IF(CROSS(GS生命线值,GS层14) AND GS阳形,GS生命线值*1.02,GS层14));\n\n{--- 4. 趋势方向与强弱 ---}\n{原文 X_37~X_46}\n{说明：GS上影基准/GS下影基准/GS九日强度/GS快线/GS慢线 五个变量在原文中算而未用，\n 属于预留位。本版原样保留（不删），静态自检会把它们报成 UNUSED，属预期，不是错误。}\nGS上影基准:=MAX(CLOSE,OPEN);\nGS下影基准:=MIN(CLOSE,OPEN);\nGS九日强度:=(CLOSE-LLV(LOW,9))/(HHV(HIGH,9)-LLV(LOW,9))*100;\nGS快线:=EMA(GS趋势,1);\nGS慢线:=EMA(GS趋势,5);\nGS日涨幅:=(CLOSE/REF(CLOSE,1)-1)*100;\nGS偏离度:=(GS趋势/GS生命线值-1)*100;\nGS上穿:=CROSS(GS趋势,GS生命线值);\nGS下穿:=CROSS(GS生命线值,GS趋势);\nGS振幅比:=(HIGH-LOW)/LOW;\n\n{--- 5. 买卖图标（原文第 50~51 行，逻辑不变）---}\nDRAWICON(GS上穿,LOW*0.998,1);\nDRAWICON(GS下穿,HIGH*(1+GS振幅比/2),2);\n\n{--- 6. 持股/持币/短买/离场判定 ---}\nGS多头:=GS趋势>=GS生命线值;\nGS空头:=GS趋势<GS生命线值;\n{原文 X_49：多头中的「强势加速」}\nGS加速:=GS多头 AND (CLOSE>=REF(HIGH,1) AND HIGH-CLOSE<CLOSE-OPEN\n        OR GS日涨幅>=7\n        OR (CLOSE<REF(HIGH,1) AND CLOSE<OPEN AND GS日涨幅>(-3) AND GS偏离度>=10));\nGS持股:=GS多头 AND NOT(GS加速);\n{原文 X_51：空头中的「破位加速」}\nGS破位:=GS空头 AND (CLOSE<REF(LOW,1)\n        OR (CLOSE>REF(LOW,1) AND CLOSE>OPEN AND GS日涨幅<3 AND GS偏离度<=(-10)));\nGS持币:=GS空头 AND NOT(GS破位);\n\n{--- 7. 成本带（原文 X_53~X_59）---}\nGS成本线:=SUM(CLOSE,2)/3+SUM(CLOSE,6)/7+SUM(CLOSE,12)/13+SUM(CLOSE,26)/27;\n{原文 X_54 = 4*1.01-1540/2457，x_55 = 4*0.99-1540/2457，保留原常数}\nGS上倍数:=4*1.01-1540/2457;\nGS下倍数:=4*0.99-1540/2457;\nGS成本上:=GS成本线/GS上倍数;\nGS成本下:=GS成本线/GS下倍数;\nGS成本压:=IF(GS成本上>LOW,LOW*0.998,IF(GS成本上>GS生命线值,GS生命线值*0.998,GS成本上));\nGS成本撑:=IF(GS成本上<HIGH,HIGH*1.002,IF(GS成本上<GS生命线值,GS生命线值*1.002,GS成本上));\n\n{--- 8. K 线重绘（原文第 65~76 行，颜色与实心/空心原样）---}\nSTICKLINE(CLOSE>=OPEN AND GS多头,OPEN,CLOSE,8,1),COLORRED;\nSTICKLINE(CLOSE<OPEN AND GS多头,OPEN,CLOSE,8,0),COLORRED;\nSTICKLINE(CLOSE>=OPEN AND GS多头,HIGH,CLOSE,0,1),COLORRED;\nSTICKLINE(CLOSE<OPEN AND GS多头,HIGH,CLOSE,0,0),COLORRED;\nSTICKLINE(CLOSE>=OPEN AND GS多头,LOW,OPEN,0,1),COLORRED;\nSTICKLINE(CLOSE<OPEN AND GS多头,LOW,CLOSE,0,0),COLORRED;\nSTICKLINE(CLOSE<=OPEN AND GS空头,OPEN,CLOSE,8,0),COLORGREEN;\nSTICKLINE(CLOSE>OPEN AND GS空头,OPEN,CLOSE,8,1),COLORGREEN;\nSTICKLINE(CLOSE<OPEN AND GS空头,HIGH,CLOSE,0,0),COLORGREEN;\nSTICKLINE(CLOSE>=OPEN AND GS空头,HIGH,CLOSE,0,1),COLORGREEN;\nSTICKLINE(CLOSE<OPEN AND GS空头,LOW,CLOSE,0,0),COLORGREEN;\nSTICKLINE(CLOSE>=OPEN AND GS空头,LOW,OPEN,0,1),COLORGREEN;\n\n{--- 9. 参考均线（原文第 77 行 MA(CLOSE,10)，语义不变，仅补命名）---}\nGS十日均线:MA(CLOSE,10),COLORWHITE;\n\n{--- 10. 输出行 ---}\nGS趋势线:GS趋势,COLORYELLOW,LINETHICK1;\nGS生命线:GS生命线值,COLORMAGENTA,DOTLINE;\nGS攻击线:GS攻击线值,COLORGRAY;\n\n{原公式算了不输出的状态量，这里补成 NODRAW 输出，供平台转译与预警引用，\n 不在图上画线以免压住 K 线。想看图删掉 NODRAW。}\nGS持股状态:GS持股,NODRAW;\nGS持币状态:GS持币,NODRAW;\nGS成本压力:GS成本压,NODRAW;\nGS成本支撑:GS成本撑,NODRAW;\nGS成本下轨:GS成本下,NODRAW;\n\n{风险提示：本公式为个人研究用的技术标记，不构成投资建议；}\n{「持股」仅表示趋势状态在生命线上方，不代表必然上涨；历史表现不代表未来收益。}\n",
+      "parameters": [],
+      "outputs": []
+    },
+    {
+      "id": "gp_zhuoyao_main",
+      "name": "捉妖·主力捉妖（主图）",
+      "pane": "main",
+      "format": "price",
+      "precision": 2,
+      "reset_daily": false,
+      "syntax": "tdx",
+      "source": "{TSP 转译说明：CAPITAL（流通股本）未接入，资金强度按等价口径改写为 (C-O)/O*TURNOVER_RATE*10；依据通达信换手率%=VOL/CAPITAL*100，故 VOL/CAPITAL*1000=TURNOVER_RATE*10。另清理原文注释内嵌套的花括号字符，避免被公式解析器误判为注释闭合与括号不匹配；判定逻辑未改。}\n{========== 捉妖 · 主力捉妖（主图）v0.2 ==========}\n{来源：项目资料库 系统文件/捉妖系列.txt 第 1~70 行（主力捉妖 - 买卖信号增强版 段）}\n{修复记录：\n  1) 原第 1 行「省略号注释块  主图」注释外残留文字「主图」，删除\n  2) 原 N:=5; M:=20; 全文未真正使用（中轨写死 EMA(CLOSE,20)），删除冗余定义，语义不变\n  3) 原第 9~12 行 VAR1~VAR4（KDJ 计算）在本段未被后续任何语句引用，属死代码，删除；\n     已逐行核对：本段无任何地方引用 VAR1~VAR4，删除后主图信号完全不变\n  4) 视觉柱线（原第 20~21、29~30 行）原样保留，DRAWKLINE 在最后画，覆盖关系与原版一致\n}\n\n{--- 1. 中轨与通道 ---}\nZY3_中轨:=EMA(CLOSE,20);\nZY3_上轨:=ZY3_中轨+2*STD(CLOSE,20);\nZY3_下轨:=ZY3_中轨-2*STD(CLOSE,20);\n\n{--- 2. 趋势带填充（原第 20~21 行）---}\nSTICKLINE(C>=ZY3_中轨,ZY3_中轨,ZY3_下轨,0,0),COLORYELLOW;\nSTICKLINE(C<ZY3_中轨,ZY3_中轨,ZY3_下轨,0,0),COLOR00FF00;\n\n{--- 3. 资金动能（原第 24~30 行）---}\nZY3_资金原始:=(C-O)/O*TURNOVER_RATE*10;\nZY3_资金:=EMA(ZY3_资金原始,3);\nSTICKLINE(ZY3_资金>0,LOW*0.98,LOW*0.99,2,0),COLORCC00CC;\nSTICKLINE(ZY3_资金<0,HIGH*1.01,HIGH*1.02,2,0),COLOR00CCCC;\n\n{--- 4. 买卖信号（原第 36~50 行）---}\nZY3_买1:=CROSS(CLOSE,ZY3_中轨);\nZY3_买2:=ZY3_资金>0;\nZY3_买3:=VOL>MA(VOL,5);\nZY3_买:=ZY3_买1 AND ZY3_买2 AND ZY3_买3;\n\nZY3_卖1:=CROSS(ZY3_中轨,CLOSE);\nZY3_卖2:=ZY3_资金<-5;\nZY3_卖:=ZY3_卖1 OR ZY3_卖2;\n\n{--- 5. 绘图（原第 55~70 行，顺序保持不变）---}\nDRAWKLINE(HIGH,OPEN,LOW,CLOSE);\nDRAWTEXT(ZY3_买,LOW*0.95,'★买'),COLORRED;\nDRAWICON(ZY3_买,LOW*0.96,1);\nDRAWTEXT(ZY3_卖,HIGH*1.05,'★卖'),COLORGREEN;\nDRAWICON(ZY3_卖,HIGH*1.04,2);\nDRAWTEXT(ZY3_资金>5 AND REF(ZY3_资金,1)<5,LOW*0.92,'主力进场'),COLORMAGENTA;\nDRAWTEXT(ZY3_资金<-5 AND REF(ZY3_资金,1)>-5,HIGH*1.08,'主力离场'),COLORCYAN;\n\n{--- 6. 输出行 ---}\n趋势线:ZY3_中轨,COLORYELLOW,LINETHICK2;\n资金线:ZY3_资金,COLORMAGENTA;\n买信号:ZY3_买;\n卖信号:ZY3_卖;\n\n{原公式算了上轨（中轨+2×STD20）却没画，只填了「中轨↔下轨」这条下支撑带。\n 补一条上轨输出：默认 NODRAW 不压 K 线，供平台转译与预警引用；\n 想看图就删掉 NODRAW（删掉后是一条压力线，与下支撑带对称）。\n 若原意本就只要下支撑带、不要上轨，告诉我删掉这两行即可。}\n上轨压力:ZY3_上轨,NODRAW;\n\n{风险提示：本公式为个人研究用的技术标记，不构成投资建议；}\n{「★买」仅代表价格上穿中轨且资金动能为正、量能放大，不代表必然上涨。}\n",
+      "parameters": [],
+      "outputs": []
+    },
+    {
+      "id": "gp_dingdi_startk",
+      "name": "顶底风向标·启动K（主图）",
+      "pane": "main",
+      "format": "price",
+      "precision": 2,
+      "reset_daily": false,
+      "syntax": "tdx",
+      "source": "{TSP 转译说明：DRAWICON 图标号 3 不在引擎支持范围（仅 1/2），统一改为 1；埋点位置与触发条件不变，仅显示图标样式降级。其余判定、输出一行未改。}\n{========== 顶底风向标 · 启动K 主图 v0.2（语法修复版）==========}\n{来源：项目资料库 系统文件/笑脸系列.txt 第 1~64 行（笑脸主图段）}\n{修复记录：仅语法/命名/输出，未改动任何判定逻辑，信号语义与 v0.1 完全一致}\n{  1) 补 MA5/MA10 缺失的逗号与线型位置（原 19/20 行）}\n{  2) 均线段 K 改名 段K（原 87 行 K 与 KD 的 K 重名，后者会覆盖前者）}\n{  3) 裸文字改为注释（原第 1 行「笑脸主图」）}\n{  4) 补输出行：原版全为 := 赋值，选股/预警无法引用，此处加 5 个输出}\n{参数：全部沿用原值，见 config/params.yaml 的 PAT_DingDi 段}\n\n{--- 1. MACD(8,13,5) ---}\nDIFF:=EMA(CLOSE,8)-EMA(CLOSE,13);\nDEA:=EMA(DIFF,5);\nAA1:=DIFF>DEA;\n\n{--- 2. KD(8,3,3) ---}\n{DX1 是 KD 的 RSV，对应原文「顶底风向标1」；此处保留原名以免影响下游引用}\n顶底风向标1:=(CLOSE-LLV(LOW,8))/(HHV(HIGH,8)-LLV(LOW,8))*100;\n{原第 8 行：K:=SMA(顶底风向标1,3,1)。此处不改名，后面均线段改名}\nK:=SMA(顶底风向标1,3,1);\nD:=SMA(K,3,1);\nAA2:=K>D;\n\n{--- 3. RSI 双周期 ---}\nLC:=REF(CLOSE,1);\nCBA1:=(SMA(MAX(CLOSE-LC,0),5,1))/(SMA(ABS(CLOSE-LC),5,1))*100;\nCBA2:=(SMA(MAX(CLOSE-LC,0),13,1))/(SMA(ABS(CLOSE-LC),13,1))*100;\nAA3:=CBA1>CBA2;\n\n{--- 4. 顶底风向标(13) + 龙凤相聚 ---}\n顶底风向标:=-(HHV(HIGH,13)-CLOSE)/(HHV(HIGH,13)-LLV(LOW,13))*100;\n\n{修复点 1：原 19、20 行\n   原：MA5:=MA(C,5)DOTLINE;\n       MA10:=MA(C,13)LINETHICK2;\n   问题：:= 赋值语句不能带绘图参数，且缺逗号\n   修：改为输出式，用 段 前缀避开 MA5/MA10 与公共名冲突}\n段MA5:MA(C,5),DOTLINE;\n段MA10:MA(C,13),LINETHICK2;\n\n龙凤相聚1:=SMA(顶底风向标,3,1);\n龙凤相聚2:=SMA(龙凤相聚1,3,1);\nAA4:=龙凤相聚1>龙凤相聚2;\n\n{--- 5. BBI ---}\nBBI:=(MA(CLOSE,3)+MA(CLOSE,6)+MA(CLOSE,12)+MA(CLOSE,24))/4;\nAA5:=CLOSE>BBI;\n\n{--- 6. MTM 双周期 ---}\nMTM:=CLOSE-REF(CLOSE,1);\nMMS:=100*EMA(EMA(MTM,5),3)/EMA(EMA(ABS(MTM),5),3);\nMMM:=100*EMA(EMA(MTM,13),8)/EMA(EMA(ABS(MTM),13),8);\nAA6:=MMS>MMM;\n\n{--- 7. 多空主力 ---}\nMAV:=(C*2+H+L)/4;\nSK:=EMA(MAV,13)-EMA(MAV,34);\nSD:=EMA(SK,5);\n空方主力:=(-2*(SK-SD))*3.8;\n多方主力:=(2*(SK-SD))*3.8;\nAA7:=多方主力>空方主力;\n\n{--- 8. 主力/散户 ---}\nXYZ2:=IF(MONTH<12,1,1);                {原式即恒等于 1，保留以对应原文}\nXYZ3:=(2*CLOSE+HIGH+LOW)/4;\nXYZ4:=LLV(LOW,34);\nXYZ5:=HHV(HIGH,34);\n主力:=EMA((XYZ3-XYZ4)/(XYZ5-XYZ4)*100,13)*XYZ2;\n散户:=EMA(0.667*REF(主力,1)+0.333*主力,2);\nAA9:=主力>散户;\n\n{--- 9. 组合判定 ---}\nAA10:=(多方主力>空方主力) AND (主力>散户);\nAA11:=(多方主力>空方主力) AND (主力>散户) AND (DIFF>DEA) AND (K>D) AND (CBA1>CBA2)\n      AND (龙凤相聚1>龙凤相聚2) AND (CLOSE>BBI) AND (MMS>MMM);\n\n{--- 10. 核心信号 ---}\n信号触发日:=AA1 AND AA2 AND AA3 AND AA4 AND AA5 AND AA6 AND AA7 AND AA9 AND AA10 AND AA11;\n庄家进场:=BARSLASTCOUNT(信号触发日)=1;\n\n{--- 11. 买卖风险点（原文标注：启动K 与 顶）---}\n{原第 59~64 行：箭头、★启动K、信号消失次日标「顶」，逻辑原样保留}\nDRAWICON(信号触发日,L,1);\nDRAWTEXT(庄家进场,L*0.96,'★启动K'),COLORFF00FF;\n信号消失次日:=REF(信号触发日,1)=1 AND 信号触发日=0;\nDRAWTEXT(信号消失次日,H*1.02,'顶'),COLORRED;\n\n{--- 12. 新增输出行（修复点 4）---}\n{原版无 : 输出，平台内无法引用这些中间量；此处只加输出，不改任何计算}\n启动K:信号触发日;\n顶信号:信号消失次日;\n进场首日:庄家进场;\n多空差:多方主力-空方主力;\n风向标值:顶底风向标;\n\n{风险提示：本公式仅为个人研究用的技术信号标记，不构成投资建议；}\n{历史表现不代表未来收益；「启动K」不等于必然上涨，需配合个股流动性与大盘环境判断。}\n",
+      "parameters": [],
+      "outputs": []
+    },
+    {
+      "id": "gp_minute_main",
+      "name": "分时主图·终极优化（分钟）",
+      "pane": "main",
+      "format": "price",
+      "precision": 2,
+      "reset_daily": true,
+      "syntax": "tdx",
+      "source": "{TSP 转译说明（口径降级）：DATETODAY 未接入，JY 交易日计数与 FS前收1~9（原文算而未用）整体删除；DYNAINFO(3/5/6) 未接入，分别等价替换为 PREV_CLOSE、HHV(H,0)、LLV(L,0)；SUM(AMOUNT,0)/SUM(VOL*100,0) 当日累计配合 reset_daily=True 按交易日重置；DRAWICON 图标号 45 改为 1/2。支撑阻力由当日振幅等分生成，属经验画法，非真实买卖盘。}\nBL480:HHV(H,480),DOTLINE,COLORCYAN;\nH1:=MAX(PREV_CLOSE,HHV(H,0));\nL1:=MIN(PREV_CLOSE,LLV(L,0));\nP1:=H1-L1;\n阻力:L1+P1*8/9,COLORLIRED,DOTLINE;\n支撑:L1+P1*0.5/9,COLORGREEN,DOTLINE;\n总成交额:=SUM(AMOUNT,0);\n总成交量:=SUM(VOL*100,0);\n均价:IF(总成交量>0,总成交额/总成交量,PREV_CLOSE),COLORYELLOW,DOTLINE;\nDIF:=(EMA(CLOSE,12)-EMA(CLOSE,26))+PREV_CLOSE;\nDEA:=EMA(DIF,9);\nMACD柱:=10*(DIF-DEA);\nMACD信号:=EMA(MACD柱,2);\nXX:=IF(总成交量>0,总成交额/总成交量,PREV_CLOSE);\n主力:=EXPMA(CLOSE/XX,20);\n大户:=EXPMA(CLOSE/XX,60);\n散户:=EXPMA(CLOSE/XX,120);\n大户线:大户,NODRAW,COLORLIBLUE;\n散户线:散户,NODRAW,COLORGRAY;\nDRAWTEXT(CROSS(主力,1.02),C*0.999,' 拉'),COLORMAGENTA;\nDRAWICON(CROSS(主力,1.04),C,1);\nDRAWTEXT(CROSS(主力,1.04),C*0.999,' 冲'),COLORRED;\nFS资金1:=IF(CLOSE>0,(VOL/CLOSE)/3,0);\nFS资金2:=SUM(IF((FS资金1>40) AND (CLOSE>REF(CLOSE,1)),FS资金1,0),0);\nFS资金3:=SUM(IF((FS资金1>40) AND (CLOSE<REF(CLOSE,1)),FS资金1,0),0);\nFS资金4:=SUM(IF((FS资金1<40) AND (CLOSE>REF(CLOSE,1)),FS资金1,0),0);\nFS资金5:=SUM(IF((FS资金1<40) AND (CLOSE<REF(CLOSE,1)),FS资金1,0),0);\nFS资金6:=MAX(FS资金2+FS资金3+FS资金4+FS资金5,1);\nFS资金7:=IF(ISLASTBAR,(100*FS资金2)/FS资金6,0);\nFS资金8:=IF(ISLASTBAR,(100*FS资金3)/FS资金6,0);\nFS资金9:=IF(ISLASTBAR,(100*FS资金4)/FS资金6,0);\nFS资金10:=IF(ISLASTBAR,(100*FS资金5)/FS资金6,0);\nDRAWTEXT_FIX(ISLASTBAR,0.02,0.02,0,STRCAT('大户买:',CON2STR(FS资金7,1))),COLORRED;\nDRAWTEXT_FIX(ISLASTBAR,0.02,0.08,0,STRCAT('大户卖:',CON2STR(FS资金8,1))),COLORGREEN;\nDRAWTEXT_FIX(ISLASTBAR,0.02,0.14,0,STRCAT('散户买:',CON2STR(FS资金9,1))),COLORRED;\nDRAWTEXT_FIX(ISLASTBAR,0.02,0.20,0,STRCAT('散户卖:',CON2STR(FS资金10,1))),COLORGREEN;\n买入条件:=LONGCROSS(支撑,C,2);\n卖出条件:=LONGCROSS(C,阻力,2);\n持多:=IF(买入条件,BARSLAST(买入条件),9999);\n持空:=IF(卖出条件,BARSLAST(卖出条件),9999);\nDRAWTEXT(持多=0 AND 持空>2,C-0.01,' 买入'),COLOR0000FF;\nDRAWICON(持多=0 AND 持空>2,C-0.01,1);\nSTICKLINE(持多=0 AND 持空>2,C,阻力,0,0),COLORCYAN;\nDRAWTEXT(持空=0 AND 持多>2,C+0.01,' 卖出'),COLORGREEN;\nDRAWICON(持空=0 AND 持多>2,C+0.01,2);\n买入信号:持多=0 AND 持空>2;\n卖出信号:持空=0 AND 持多>2;\n主力线:主力,COLORMAGENTA;\n",
+      "parameters": [],
+      "outputs": []
+    },
+    {
+      "id": "gp_zhuoyao_fund_mom",
+      "name": "捉妖·资金动能（副图）",
+      "pane": "sub",
+      "format": "number",
+      "precision": 2,
+      "reset_daily": false,
+      "syntax": "tdx",
+      "source": "{TSP 转译说明：CAPITAL 未接入，资金强度按 (C-O)/O*TURNOVER_RATE*10 等价改写（VOL/CAPITAL*1000=TURNOVER_RATE*10）；DRAWLINE 属引擎禁用的未来函数，两条趋势连线删除，资金动能/资金均势两条数值线与分级柱线、文字信号全部保留，视觉趋势由数值线承担。}\n{========== 捉妖 · 资金动能（副图）v0.2 ==========}\n{来源：项目资料库 系统文件/捉妖系列.txt 第 73~117 行（捉妖·资金动能 段）}\n{修复记录：拆分独立文件 + 变量加 ZY1_ 前缀（原文件 N/M/VAR1/DIFF/BUY_COND 被多段反复定义）}\n{⚠️ 说明：原文把本段写成独立副图（柱线以资金动能值为纵轴），}\n{   原第 29~30 行「STICKLINE(ZL_SMOOTH>0, LOW*0.98, LOW*0.99, ...)」是画在价格坐标上的，}\n{   与副图纵轴冲突，且与后文第 86~90 行的柱线重复。本版按后文的副图口径实现，}\n{   前一组「价格坐标柱线」移除 —— 这是唯一一处删减，若你要保留请告知。}\n\n{--- 1. 资金动能原始值与平滑 ---}\n{M 段原值：(收-开)/开 × 量 / 流通股本 × 1000，对应当日资金推动强度}\nZY1_原始:=(CLOSE-OPEN)/OPEN*TURNOVER_RATE*10;\nZY1_动能:=EMA(ZY1_原始,5);\nZY1_均势:=EMA(ZY1_动能,13);\n\n{--- 2. 柱线（原第 86~90 行，色彩分级不变）---}\nSTICKLINE(ZY1_动能>ZY1_均势 AND ZY1_动能>0,ZY1_动能,0,3,0),COLORCC00CC;\nSTICKLINE(ZY1_动能<=ZY1_均势 AND ZY1_动能>0,ZY1_动能,0,2,0),COLORFF6699;\nSTICKLINE(ZY1_动能<0,ZY1_动能,0,2,0),COLOR00CCCC;\n\n{--- 3. 趋势线（原第 94~95 行）---}\n\n{--- 4. 文字信号（原第 100~113 行）---}\nZY1_买:=CROSS(ZY1_动能,ZY1_均势) AND ZY1_动能>0;\nZY1_卖:=CROSS(ZY1_均势,ZY1_动能) OR CROSS(0,ZY1_动能);\nDRAWTEXT(ZY1_买,ZY1_动能+0.05,'★主力爆发'),COLORMAGENTA;\nDRAWTEXT(ZY1_卖,ZY1_动能-0.05,'★恐慌出逃'),COLORCYAN;\n\n{--- 5. 输出行 ---}\n资金动能:ZY1_动能,COLORWHITE;\n资金均势:ZY1_均势,COLORYELLOW;\n\n{风险提示：本公式为个人研究用的技术标记，不构成投资建议；历史表现不代表未来收益。}\n",
+      "parameters": [],
+      "outputs": []
+    },
+    {
+      "id": "gp_zhuoyao_trend_res",
+      "name": "捉妖·趋势共振（副图）",
+      "pane": "sub",
+      "format": "number",
+      "precision": 2,
+      "reset_daily": false,
+      "syntax": "tdx",
+      "source": "{TSP 转译说明：原文件已用直接输出替代无意义的 DRAWLINE(1,...)，本版原样保留；仅追加转译说明注释，判定逻辑、DRAWICON 图标号与输出均未改动。}\n{========== 捉妖 · 趋势共振（副图）v0.2 ==========}\n{来源：项目资料库 系统文件/捉妖系列.txt 第 121~164 行（捉妖·趋势共振 段）}\n{修复记录：\n  1) 拆分独立文件，变量加 ZY2_ 前缀（原 N/M 与第 1 段冲突，DIFF 与 MACD 段冲突）\n  2) 原第 137~138 行 DRAWLINE(1, FAST_LINE, 1, FAST_LINE, 0) 条件写死为常数 1，\n     画出的线无意义，改为直接输出快/慢线（视觉效果一致，逻辑更清楚）\n  3) 原注释里的「★起爆」「风险」文字位置按 DIFF 正负偏移，逻辑原样保留\n}\n\n{--- 1. KDJ 共振基础（原 N=6, M=13）---}\nZY2_RSV:=(CLOSE-LLV(LOW,6))/(HHV(HIGH,6)-LLV(LOW,6))*100;\nZY2_K:=SMA(ZY2_RSV,3,1);\nZY2_D:=SMA(ZY2_K,3,1);\nZY2_J:=3*ZY2_K-2*ZY2_D;\n\n{--- 2. 双线平滑 ---}\nZY2_快线:=EMA(ZY2_J,5);\nZY2_慢线:=EMA(ZY2_快线,9);\nZY2_差:=ZY2_快线-ZY2_慢线;\n\n{--- 3. 能量差值柱 ---}\nSTICKLINE(ZY2_差>0,ZY2_差,0,2,0),COLOR0000AA;\nSTICKLINE(ZY2_差>0 AND ZY2_差>REF(ZY2_差,1),ZY2_差,0,2,0),COLORRED;\nSTICKLINE(ZY2_差<0,ZY2_差,0,2,0),COLOR008800;\nSTICKLINE(ZY2_差<0 AND ZY2_差<REF(ZY2_差,1),ZY2_差,0,2,0),COLORGREEN;\n\n{--- 4. 买卖点（原第 153~164 行）---}\nZY2_买:=CROSS(ZY2_快线,ZY2_慢线) AND ZY2_差>0;\nZY2_卖:=CROSS(ZY2_慢线,ZY2_快线);\nDRAWTEXT(ZY2_买,IF(ZY2_差>0,ZY2_差+0.8,0.5),'★起爆'),COLORYELLOW;\nDRAWTEXT(ZY2_卖,IF(ZY2_差<0,ZY2_差-0.8,-0.5),'风险'),COLORGREEN;\nDRAWICON(ZY2_买,IF(ZY2_差>0,ZY2_差+0.2,0.2),1);\n\n{--- 5. 输出行（替代无意义的 DRAWLINE）---}\n趋势快线:ZY2_快线,COLORRED,LINETHICK2;\n趋势慢线:ZY2_慢线,COLORYELLOW,LINETHICK2;\n\n{风险提示：本公式为个人研究用的技术标记，不构成投资建议；历史表现不代表未来收益。}\n",
+      "parameters": [],
+      "outputs": []
+    },
+    {
+      "id": "gp_gs_institution",
+      "name": "GS·机构活跃度（副图）",
+      "pane": "sub",
+      "format": "number",
+      "precision": 2,
+      "reset_daily": false,
+      "syntax": "tdx",
+      "source": "{TSP 转译说明：原文件已通过编译校验；品种过滤在 TSP 由 universe 池限定负责，公式内部不再重复判断。本版仅追加转译说明注释，档位线、七层 MAX 嵌套、柱线与成妖判据均未改动。}\n{========== GS · 机构活跃度 v0.1（通达信重写版）==========}\n{来源：项目资料库 系统文件/GS指标.txt 第 166~206 行（原为同花顺语法）}\n{重写说明：}\n{  原文整段包在「品种判断」块里（判断条件为市场类型 16 + 品种 1/5/6，或市场类型 32 + 品种 1），}\n{  不符合时走 ELSE 分支，直接 RETURN 并显示\"本指标由同花顺金融研究中心提供\"。}\n{  通达信没有 MARKETTYPE/CODETYPE，也没有块级 IF-ELSE-RETURN 语法，所以本版：}\n{    1) 品种过滤这层直接去掉 —— 通达信里\"什么板块能选\"由选股时的板块限定负责，}\n{       不需要在公式内部再判一次（池子过滤已由 universe.yaml 管）。}\n{    2) 块语法改成通达信的 := 表达式，判据一行未改。}\n{  核对结论：MX 的 7 层 MAX 嵌套、三条档位线、成妖的三个 OR + 两个 COUNT，全部原样保留。}\n\n{--- 1. 三条档位线（原第 169~171 行）---}\n生命线:1.56,COLORWHITE,DOTLINE;\n强势线:3,COLORRED;\n大牛线:6,DOTLINE,COLORFF00FF;\n\n{--- 2. 影线与实体（原第 172~185 行）---}\n{注意：下影值/上影值 用 IF(C<=O,C,O) / IF(C>=O,C,O)，取的是「实体端」不是「影线端」，\n 这是原文写法，看起来反直觉但是原式行为，本版不改（改了就是改口径）。}\n下影值:=IF(CLOSE<=OPEN,CLOSE,OPEN);\n下影线:=(下影值-LOW)/LOW*100;\n涨幅:=(CLOSE-REF(CLOSE,1))/REF(CLOSE,1)*100;\n高开:=(OPEN-REF(CLOSE,1))/REF(CLOSE,1)*100;\n阳线高度:=(CLOSE-OPEN)/OPEN*100;\n上影值:=IF(CLOSE>=OPEN,CLOSE,OPEN);\n上影线:=(HIGH-上影值)/上影值*100;\n\n{--- 3. 六个候选强度（原第 179~185 行）\n      变量名沿用原文拼音缩写（SY=上影, XY=下影, YS=阳线+上影, YX=阳线+下影,\n      SX=上下影之和, ZF=涨幅, GK=高开），便于与原文逐行对照，不改成中文名 ---}\nSY:=上影线;\nXY:=下影线;\nYS:=阳线高度+上影线;\nYX:=阳线高度+下影线;\nSX:=上影线+下影线;\nZF:=涨幅;\nGK:=高开;\n\n{--- 4. MX：七者取最大再乘 1.2（原第 186 行）\n      原文写成 MAX7(a,b,c,d,e,f,g) 形式的多参调用；通达信 MAX 只吃两个参数，\n      所以这里逐层嵌套还原成等价写法。取最大值与括号嵌套顺序无关，结果完全一致。 ---}\nMX:=MAX(MAX(MAX(MAX(MAX(MAX(SX,ZF),YX),YS),XY),SY),GK)*1.2;\n\n{--- 5. 柱线分级（原第 187~192 行，颜色与实心/空心原样）---}\nSTICKLINE(MX>=3,MX,3,7,0),COLORFF00FF;\nSTICKLINE(MX>=3,3,0,7,0),COLORRED;\nSTICKLINE(MX>=1.56 AND MX<3 AND 阳线高度>=0,MX,0,7,1),COLORRED;\nSTICKLINE(MX>=1.56 AND MX<3 AND 阳线高度<0,MX,0,7,1),COLORGREEN;\nSTICKLINE(MX<1.56 AND 阳线高度>=0,0,MX,7,1),COLORWHITE;\nSTICKLINE(MX<1.56 AND 阳线高度<0,0,MX,7,0),COLORGREEN;\n\n{--- 6. 成妖判据（原第 193~199 行，一字未改）---}\n五日涨幅:=(CLOSE-REF(CLOSE,5))/REF(CLOSE,5)*100;\n四日涨幅:=(CLOSE-REF(CLOSE,4))/REF(CLOSE,4)*100;\n{注：原文还算了「四日最高」= (H-REF(C,4))/REF(C,4)*100，但没有进入成妖判据\n （成妖用的是 五日涨幅/四日涨幅/三日最高 三者）。本版原样保留，不删不改，\n 静态自检会报 UNUSED，属预期。}\n四日最高:=(HIGH-REF(CLOSE,4))/REF(CLOSE,4)*100;\n三日最高:=(HIGH-REF(CLOSE,3))/REF(CLOSE,3)*100;\n\n{成妖1：涨幅够猛（三个任一） + 近3日内至少2次涨停收盘 + 近4日每天都 MX>=5}\n成妖1:=(五日涨幅>=25 OR 四日涨幅>=23 OR 三日最高>=23)\n      AND COUNT(CLOSE=HIGH AND 涨幅>=9.9 AND HIGH>LOW*1.03,3)>=2\n      AND COUNT(MX>=5,4)>=4;\n{成妖：近10日内只出现第一次，避免连续标\"妖\"}\n成妖:=COUNT(成妖1>0,10)=1 AND 成妖1>0;\n\nDRAWTEXT(成妖,5,'妖'),COLORYELLOW;\n\n{--- 7. 输出 ---}\n机构活跃度:MX,COLORCYAN;\n成妖标记:成妖,NODRAW;\n\n{风险提示：本指标为个人研究用的技术标记，不构成投资建议；}\n{「成妖」是形态描述不是买入信号，涨停与否受消息面与流动性影响，历史出现不代表会重复；}\n{历史表现不代表未来收益。}\n",
+      "parameters": [],
+      "outputs": []
+    },
+    {
+      "id": "gp_duowei_qibao",
+      "name": "多维起爆选股（信号）",
+      "pane": "sub",
+      "format": "number",
+      "precision": 0,
+      "reset_daily": false,
+      "syntax": "tdx",
+      "source": "{TSP 转译说明：INDEXC（大盘收盘）尚未接入，删除「大盘跌超1.5%」这一辅助过滤条件，仅保留个股收红且位于当日振幅上部70%以上；逆势买点条件因此放宽，属口径降级。其余量能/发散买点与四项过滤阈值未改。}\n{========== 多维起爆 · 主升起爆选股 v0.2 ==========}\n{来源：项目资料库 系统文件/多维起爆选股 - 主升起爆选股.txt（全 44 行）}\n{修复记录：\n  1) 原第 44 行裸写「BUY_COND;」不构成输出（选股结果为空），改为 XG:BUY_COND;\n  2) 全英文字段名改中文，保留原公式的分组结构\n  3) 无逻辑改动：三个买点、四项过滤的阈值一个字没动\n}\n\n{--- 1. 均线系统 ---}\nDW_MA5:=MA(C,5);\nDW_MA10:=MA(C,10);\nDW_MA20:=MA(C,20);\nDW_MA60:=MA(C,60);\n\n{--- 2. 主升浪前语境：20 日高（不含当日）---}\nDW_二十日高:=REF(HHV(H,20),1);\n\n{--- 3. 买点一：量能买点 ---}\nDW_五日均量:=MA(V,5);\nDW_五日均量前:=REF(DW_五日均量,1);\nDW_缩量:=V<DW_五日均量前*0.6;\nDW_量能买:=COUNT(DW_缩量,10)>=3 AND V>DW_五日均量前*2 AND C>O AND C>DW_二十日高;\n\n{--- 4. 买点二：逆势买点 ---}\n{大盘跌超 1.5%，个股收红且收在当日振幅上部 70% 以上}\nDW_逆势买:=C>REF(C,1) AND C>O\n        AND (C-L)/(H-L+0.01)>0.7;\n\n{--- 5. 买点三：黏合发散买点 ---}\nDW_均线带宽:=(MAX(MAX(DW_MA5,DW_MA10),MAX(DW_MA20,DW_MA60))\n        -MIN(MIN(DW_MA5,DW_MA10),MIN(DW_MA20,DW_MA60)))/C*100;\nDW_DIF:=EMA(C,12)-EMA(C,26);\nDW_发散买:=DW_均线带宽<10 AND C>DW_MA20 AND DW_DIF>REF(DW_DIF,1)\n        AND (CROSS(DW_DIF,EMA(DW_DIF,9)) OR CROSS(DW_MA5,DW_MA10));\n\n{--- 6. 涨幅过滤 ---}\nDW_涨幅5日:=(C-REF(C,5))/REF(C,5)*100;\nDW_高位过滤:=DW_涨幅5日<20;\n\n{--- 7. 基础安全与趋势过滤 ---}\nDW_六十日线走平:=DW_MA60>=REF(DW_MA60,10)*0.99;\nDW_基础合格:=L>=REF(LLV(L,20),1) AND DW_六十日线走平;\nDW_六十日低:=LLV(L,60);\nDW_乖离20:=(C-DW_MA20)/DW_MA20*100;\nDW_低位过滤:=(C-DW_六十日低)/DW_六十日低*100<35 AND DW_乖离20<15;\nDW_趋势合格:=DW_MA60>=REF(DW_MA60,5) AND C>DW_MA60;\n\n{--- 8. 核心买点 ---}\nDW_买点:=(DW_量能买 OR DW_逆势买 OR DW_发散买) AND DW_基础合格\n        AND DW_低位过滤 AND DW_趋势合格 AND DW_高位过滤;\n\n{--- 9. 输出（修复：原为裸表达式，选不出任何票）---}\nXG:DW_买点;\n\n{--- 10. 观测用中间输出 ---}\n量能买点:DW_量能买;\n逆势买点:DW_逆势买;\n发散买点:DW_发散买;\n\n{风险提示：本公式为个人研究用的技术标记，不构成投资建议；}\n{三个买点任一成立即入选，历史表现不代表未来收益。}\n",
+      "parameters": [],
+      "outputs": []
+    },
+    {
+      "id": "gp_three_finger_xuan",
+      "name": "捉妖·三指共振选股（信号）",
+      "pane": "sub",
+      "format": "number",
+      "precision": 0,
+      "reset_daily": false,
+      "syntax": "tdx",
+      "source": "{TSP 转译说明：CAPITAL 未接入，两处资金强度按 (C-O)/O*TURNOVER_RATE*10 等价改写（VOL/CAPITAL*1000=TURNOVER_RATE*10）；严格档/容错档共振、位置与过热过滤逻辑完全保留。}\n{========== 捉妖 · 三指共振选股（防假突破）v0.2 ==========}\n{来源：项目资料库 系统文件/捉妖系列.txt 第 201~249 行}\n{修复记录：}\n{  1) 拆分独立文件；变量加 ZY5_ 前缀（原 N/M/中轨/ZL_*/COND_*/K/D/J/FAST_LINE/SLOW_LINE/DIFF 全部与前后段重名）}\n{  2) 原第 248 行输出名「选股」改为 XG，并保留「严格档/容错档」两个中间输出}\n{  3) 逻辑未改：严格共振（三条件同日成立）与容错共振（各允许「近状态」）都原样保留，}\n{     最终 XG = 严格 OR 容错，与原文一致。}\n{     （说明：严格档要求「昨日突破中轨 + 当日双金叉」，实际触发极少；是否降级为默认走容错档}\n{      属于改逻辑，需你确认，本版不做。）}\n\n{--- 1. 趋势条件：突破后次日站稳验证 ---}\nZY5_中轨:=EMA(CLOSE,20);\nZY5_资金原始:=(C-O)/O*TURNOVER_RATE*10;\nZY5_资金:=EMA(ZY5_资金原始,3);\nZY5_趋势条件:=REF(CROSS(CLOSE,ZY5_中轨),1)\n           AND CLOSE>ZY5_中轨\n           AND ZY5_资金>0\n           AND VOL>MA(VOL,5);\n\n{--- 2. 动量条件：KDJ 共振（N2=6, M2=13）---}\nZY5_RSV:=(CLOSE-LLV(LOW,6))/(HHV(HIGH,6)-LLV(LOW,6))*100;\nZY5_K:=SMA(ZY5_RSV,3,1);\nZY5_D:=SMA(ZY5_K,3,1);\nZY5_J:=3*ZY5_K-2*ZY5_D;\nZY5_快线:=EMA(ZY5_J,5);\nZY5_慢线:=EMA(ZY5_快线,9);\nZY5_差:=ZY5_快线-ZY5_慢线;\nZY5_动量成立:=CROSS(ZY5_快线,ZY5_慢线) AND ZY5_差>0;\nZY5_动量接近:=(ZY5_动量成立=0) AND ZY5_快线>ZY5_慢线 AND ZY5_差>0;\n\n{--- 3. 资金条件：动能金叉 ---}\nZY5_资金原始2:=(CLOSE-OPEN)/OPEN*TURNOVER_RATE*10;\nZY5_资金2:=EMA(ZY5_资金原始2,5);\nZY5_资金均势:=EMA(ZY5_资金2,13);\nZY5_资金成立:=CROSS(ZY5_资金2,ZY5_资金均势) AND ZY5_资金2>0;\nZY5_资金接近:=(ZY5_资金成立=0) AND ZY5_资金2>ZY5_资金均势 AND ZY5_资金2>0;\n\n{--- 4. 位置过滤 ---}\nZY5_位置比:=(CLOSE-LLV(LOW,60))/(HHV(HIGH,60)-LLV(LOW,60))*100;\nZY5_位置合格:=ZY5_位置比<70;\nZY5_近5日涨幅:=(CLOSE-REF(CLOSE,5))/REF(CLOSE,5)*100;\nZY5_未过热:=ZY5_近5日涨幅<25;\n\n{--- 5. 两档共振 ---}\nZY5_严格共振:=ZY5_趋势条件 AND ZY5_动量成立 AND ZY5_资金成立;\nZY5_容错共振:=ZY5_趋势条件\n    AND (ZY5_动量成立 OR ZY5_动量接近)\n    AND (ZY5_资金成立 OR ZY5_资金接近)\n    AND (ZY5_动量成立 OR ZY5_资金成立);\n\n{--- 6. 输出 ---}\nXG:(ZY5_严格共振 AND ZY5_位置合格 AND ZY5_未过热)\n   OR (ZY5_容错共振 AND ZY5_位置合格 AND ZY5_未过热);\n\n{--- 7. 观测用中间输出（不影响 XG）---}\n严格档:ZY5_严格共振;\n容错档:ZY5_容错共振;\n位置比:ZY5_位置比;\n\n{风险提示：本公式为个人研究用的技术标记，不构成投资建议；}\n{历史表现不代表未来收益；「防假突破」只是延后一天确认，不能消除假突破风险。}\n",
+      "parameters": [],
+      "outputs": []
+    },
+    {
+      "id": "gp_double_signal_xuan",
+      "name": "捉妖·双信号共振选股（信号）",
+      "pane": "sub",
+      "format": "number",
+      "precision": 0,
+      "reset_daily": false,
+      "syntax": "tdx",
+      "source": "{TSP 转译说明：CAPITAL 未接入，两处资金强度按 (C-O)/O*TURNOVER_RATE*10 等价改写（VOL/CAPITAL*1000=TURNOVER_RATE*10）；双信号共振判据与阈值未改。}\n{========== 捉妖 · 双信号共振选股 v0.2 ==========}\n{来源：项目资料库 系统文件/捉妖系列.txt 第 168~198 行（双信号共振选股 段）}\n{修复记录：\n  1) 拆分独立文件；原第 198 行裸写「双信号共振;」不构成输出，改为 XG: 输出\n  2) 变量加 ZY4_ 前缀（原 ZL_RAW/ZL_SMOOTH/ZL_MA/中轨/COND1~3 与前后段重名）\n  3) 无逻辑改动\n}\n{用途：条件选股 / 盘后扫描（日线）}\n\n{--- 指标一：资金动能买入信号（EMA5 与 EMA13 金叉且大于 0）---}\nZY4_原始1:=(CLOSE-OPEN)/OPEN*TURNOVER_RATE*10;\nZY4_动能1:=EMA(ZY4_原始1,5);\nZY4_均势1:=EMA(ZY4_动能1,13);\nZY4_买1:=CROSS(ZY4_动能1,ZY4_均势1) AND ZY4_动能1>0;\n\n{--- 指标二：主力捉妖买入信号（站上中轨 + 资金流入 + 温和放量）---}\nZY4_中轨:=EMA(CLOSE,20);\nZY4_原始2:=(CLOSE-OPEN)/OPEN*TURNOVER_RATE*10;\nZY4_动能2:=EMA(ZY4_原始2,3);\nZY4_条件1:=CROSS(CLOSE,ZY4_中轨);\nZY4_条件2:=ZY4_动能2>0;\nZY4_条件3:=VOL>MA(VOL,5);\nZY4_买2:=ZY4_条件1 AND ZY4_条件2 AND ZY4_条件3;\n\n{--- 双信号共振 ---}\nZY4_共振:=ZY4_买1 AND ZY4_买2;\n\nXG:ZY4_共振;\n{输出字段对齐 SPEC_v2 §8：日期/代码/名称由选股功能附带，指标ID=PAT_ZhuoYao_Shuang，版本=v0.2}\n\n{风险提示：本公式为个人研究用的技术标记，不构成投资建议；}\n{两信号同日成立不等于必然上涨，历史表现不代表未来收益。}\n",
+      "parameters": [],
+      "outputs": []
+    }
+  ]
+}
