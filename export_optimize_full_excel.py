@@ -6,6 +6,7 @@
 输出 data/优化报告_全量收益最大化_一年.xlsx。
 """
 import json
+import urllib.error
 import urllib.request
 from http.cookiejar import CookieJar
 from pathlib import Path
@@ -18,17 +19,22 @@ OUT = ROOT / "data" / "优化报告_全量收益最大化_一年.xlsx"
 BASE = "http://127.0.0.1:3019"
 PWD_FILE = ROOT / "data" / "security_fix_backup_20261211" / "_generated_password.txt"
 
-# 登录并获取完整策略清单 (含每个策略的 params 与中文名)
+# 登录并获取完整策略清单 (含每个策略的 params 与中文名)；无密码模式跳过登录。
 cj = CookieJar()
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
-pwd = PWD_FILE.read_text().strip()
-login_req = urllib.request.Request(
-    f"{BASE}/api/auth/login",
-    data=json.dumps({"password": pwd}).encode("utf-8"),
-    headers={"Content-Type": "application/json"}, method="POST",
-)
-with opener.open(login_req, timeout=30) as r:
-    json.loads(r.read().decode("utf-8"))
+if PWD_FILE.exists():
+    pwd = PWD_FILE.read_text().strip()
+    login_req = urllib.request.Request(
+        f"{BASE}/api/auth/login",
+        data=json.dumps({"password": pwd}).encode("utf-8"),
+        headers={"Content-Type": "application/json"}, method="POST",
+    )
+    try:
+        with opener.open(login_req, timeout=30) as r:
+            json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code != 409:
+            raise
 with opener.open(f"{BASE}/api/strategies", timeout=30) as r:
     doc = json.loads(r.read().decode("utf-8"))
 strategies = doc.get("strategies", doc) if isinstance(doc, dict) else doc

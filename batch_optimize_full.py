@@ -9,6 +9,7 @@
 """
 import json
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from http.cookiejar import CookieJar
@@ -24,18 +25,28 @@ MIN_TRADES = 0  # 关闭门槛(<=0): 原 10 导致 3 个零交易策略被过滤
 FORCE_RERUN = False  # 断点续跑: 已有结果的策略跳过; 设 True 强制全部重跑
 PWD_FILE = ROOT / "data" / "security_fix_backup_20261211" / "_generated_password.txt"
 
-# 登录并持有会话 Cookie（安全加固后必需）
+# 登录并持有会话 Cookie；若后端处于无密码本机模式(login 返回 409)，则继续免会话访问。
 cj = CookieJar()
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
-pwd = PWD_FILE.read_text().strip()
-login_req = urllib.request.Request(
-    f"{BASE}/api/auth/login",
-    data=json.dumps({"password": pwd}).encode("utf-8"),
-    headers={"Content-Type": "application/json"},
-    method="POST",
-)
-with opener.open(login_req, timeout=30) as r:
-    print("LOGIN:", json.loads(r.read().decode("utf-8")), flush=True)
+if PWD_FILE.exists():
+    pwd = PWD_FILE.read_text().strip()
+    login_req = urllib.request.Request(
+        f"{BASE}/api/auth/login",
+        data=json.dumps({"password": pwd}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with opener.open(login_req, timeout=30) as r:
+            json.loads(r.read().decode("utf-8"))
+        print("LOGIN: ok", flush=True)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 409:
+            print("LOGIN: no-password mode (409), continue without session", flush=True)
+        else:
+            raise
+else:
+    print("LOGIN: password file missing, continue without session", flush=True)
 
 
 def build_grid(params):
