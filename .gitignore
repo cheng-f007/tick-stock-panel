@@ -58,6 +58,7 @@ data/**
 
 # ===== Secrets =====
 .env
+TSP登录密码.txt
 .env.local
 .env.*.local
 backend/.env
