@@ -214,6 +214,138 @@ class FuyaoClient(FuyaoHistoryClient):
             params["date"] = date
         return self._get("/api/a-share/auction/short-term-benchmark", params)
 
+    # ---- 特色数据 / 竞价 (只读, 供 fuyao_extras 服务层调用) ----
+    # 说明: 这批接口均为 GET + X-api-key, 返回 data.item(或 data 容器)原始结构。
+    # 时间口径: date_ms 为 Asia/Shanghai 00:00 的 epoch ms, 由调用方按项目统一口径传入,
+    #          client 层不做时区换算 (见模块顶部时间字段口径说明)。
+
+    def auction_snapshot(self, thscodes: list[str], stage: str = "final") -> dict:
+        """集合竞价快照。thscodes 单次最多 100 个; stage: live | final。
+
+        返回 data 原始容器: {timestamp, auction_phase, data_status, total, item[]}。
+        item 行含竞价价格/涨幅/量/额/未匹配量/换手/量比/流通市值等竞价语义字段。
+        """
+        if not thscodes:
+            return {}
+        params = {"thscodes": ",".join(thscodes[:100]), "stage": stage}
+        return self._get("/api/a-share/auction/snapshot", params)
+
+    def auction_opportunities(
+        self,
+        date: str | None = None,
+        market: str = "a_share",
+        exclude_st: bool = False,
+        page: int = 1,
+        size: int = 20,
+    ) -> dict:
+        """集合竞价个股机会筛选。date: yyyy-MM-dd; market 见文档枚举。
+
+        返回 data 原始容器: {timestamp, trade_date, mode, item[], pagination}。
+        涨幅 bid_change_ratio 为小数比例(非百分数), 调用方展示时需注意。
+        """
+        params: dict = {
+            "market": market,
+            "exclude_st": str(bool(exclude_st)).lower(),
+            "page": max(1, min(int(page), 1000)),
+            "size": max(1, min(int(size), 20)),
+        }
+        if date:
+            params["date"] = date
+        return self._get("/api/a-share/special-data/auction-stock-opportunities", params)
+
+    def auction_opportunity_dates(self) -> dict:
+        """集合竞价可选交易日期。返回 {timestamp, source_updated_at, dates[], latest_date}。"""
+        return self._get("/api/a-share/special-data/auction-opportunity-dates", {})
+
+    def _limit_pool(
+        self, path: str, date_ms: int | None, page: int, size: int, sort_field: str
+    ) -> dict:
+        """涨跌停/炸板池共用实现。返回 data 原始容器 {timestamp, pagination, item[]}。"""
+        params: dict = {
+            "page": max(1, min(int(page), 1000)),
+            "size": max(1, min(int(size), 200)),
+            "sort_field": sort_field,
+            "sort_dir": "desc",
+        }
+        if date_ms is not None:
+            params["date_ms"] = int(date_ms)
+        return self._get(path, params)
+
+    def limit_up_pool(self, date_ms: int | None = None, page: int = 1, size: int = 50) -> dict:
+        """涨停/连板股票池。返回 item 含连板天数/封单额/涨停时间/涨停原因等。"""
+        return self._limit_pool(
+            "/api/a-share/special-data/limit-up-pool", date_ms, page, size, "last_price"
+        )
+
+    def limit_down_pool(self, date_ms: int | None = None, page: int = 1, size: int = 50) -> dict:
+        """跌停股票池。返回 item 含首次/最后跌停时间、换手率等。"""
+        return self._limit_pool(
+            "/api/a-share/special-data/limit-down-pool", date_ms, page, size, "last_limit_time"
+        )
+
+    def limit_break_pool(self, date_ms: int | None = None, page: int = 1, size: int = 50) -> dict:
+        """炸板股票池。返回 item 含开板次数/首末封板时间/换手率等。"""
+        return self._limit_pool(
+            "/api/a-share/special-data/limit-break-pool", date_ms, page, size, "price_change_ratio_pct"
+        )
+
+    def limit_up_ladder(self) -> dict:
+        """近 30 交易日连板梯队矩阵。无入参。
+
+        返回 {timestamp, window(length, date_list, board_caps), item[]};
+        item[].boards 固定含 two_board..seven_over 六个板位数组。
+        """
+        return self._get("/api/a-share/special-data/limit-up-ladder", {})
+
+    def limit_up_statistics(self) -> dict:
+        """涨停市场统计: 封板率、涨停打开家数、连板家数档位。"""
+        return self._get("/api/a-share/special-data/limit-up-statistics", {})
+
+    def hot_list(self, kind: str = "hot", period: str = "day", limit: int = 30) -> dict:
+        """热榜: kind=hot(A股热股榜) | skyrocket(飙升榜); period=day | hour。"""
+        path = (
+            "/api/a-share/special-data/hot-stock-list"
+            if kind == "hot"
+            else "/api/a-share/special-data/skyrocket-list"
+        )
+        params = {"period": period if period in ("day", "hour") else "day", "limit": max(1, min(int(limit), 100))}
+        return self._get(path, params)
+
+    def hot_list_history(self, date: str) -> dict:
+        """历史热股排行。date: yyyy-MM-dd, 仅一年内。"""
+        return self._get("/api/a-share/special-data/hot-stock-list-history", {"date": date})
+
+    def hot_stock_rank_trend(self, thscode: str, start_date: str, end_date: str) -> dict:
+        """个股热榜排名走势 (自然日窗口, 一年内)。"""
+        return self._get(
+            "/api/a-share/special-data/hot-stock-rank-trend",
+            {"thscode": thscode, "start_date": start_date, "end_date": end_date},
+        )
+
+    def anomaly_analysis_list(self, tag_codes: str | None = None) -> dict:
+        """当日个股异动原因列表。tag_codes 逗号分隔; 合法值见文档(LIMIT_UP/SHARP_RISE 等)。"""
+        params: dict = {}
+        if tag_codes:
+            params["tag_codes"] = tag_codes
+        return self._get("/api/a-share/special-data/anomaly-analysis-list", params)
+
+    def anomaly_analysis_stock(self, thscodes: list[str]) -> dict:
+        """按代码批量查当日异动原因。最多 50 个 token, 格式 600519.SH。"""
+        if not thscodes:
+            return {}
+        return self._get(
+            "/api/a-share/special-data/anomaly-analysis-stock",
+            {"thscodes": ",".join(thscodes[:50])},
+        )
+
+    def abnormal_monitor_list(self) -> dict:
+        """严重异动与重点监控记录: 当前与历史监控区间。"""
+        return self._get("/api/a-share/special-data/abnormal-monitor-list", {})
+
+    def ticker_search(self, q: str) -> dict:
+        """标的检索: 按 thscode/ticker/名称检索证券; 用于补全快照缺失的中文名。"""
+        return self._get("/api/meta/tickers/search", {"q": q})
+
     # ---- 市场 dump ----
     def dump_download_url(self, dump_kind: str) -> dict:
         """获取 dump 预签名下载信息(约 300s 有效)。
