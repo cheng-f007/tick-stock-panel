@@ -5,6 +5,7 @@
 
 import { toast } from '@/components/Toast'
 import type { NavLayout } from './navLayout'
+import type { ScreenerColumnProfiles } from './screenerColumnProfiles'
 import type { StockInfoBarLayout } from './stock-info-fields'
 import type { ChartIndicatorDefinition, ChartIndicatorLibrary, IndicatorEvaluation, IndicatorEvaluationRequest, IndicatorImportPreview, IndicatorLibraryResponse, IndicatorPackage } from './custom-chart-indicators'
 import type { EngineCalendarPreset, EngineInputCatalog, EngineJobPlan, EngineJobPreview, EngineJobRecord, EngineJobRequest, EngineResearchReport, EngineScheduleCalendar, EngineScheduleDelivery, EngineScheduleRecord, EngineScheduleRequest, EngineSnapshotSummary } from './engineJobTypes'
@@ -942,6 +943,22 @@ export interface StrategyDetail {
   research_only?: boolean
   library?: StrategyLibraryInfo | null
   execution_backend: 'polars_expr' | 'matrix_native' | 'python_history_legacy' | 'composite' | 'minute_filter'
+  entry_execution?: 'post_auction'
+  minute_entry?: 'next_minute_limit'
+  minute_exit?: string
+  minute_display?: {
+    entry_label?: string
+    entry_hint?: string
+    exit_label?: string
+    exit_hint?: string
+    summary?: string
+    timing_note?: string
+    signals?: Record<string, string>
+    options?: { days: number; label: string; hint?: string; rule?: string }[]
+    preset?: { capital: number; positions: number; exposure: number; label: string }
+  }
+  minute_position_limit?: number
+  exit_on_entry_seal?: boolean
   asset_types: string[]
   timeframes: string[]
   version: string
@@ -2433,6 +2450,7 @@ export interface ApiTokenRecord {
   id: string
   name: string
   scopes: string[]
+  local_mcp?: boolean
   created_at: string
   last_used_at?: string | null
   revoked: boolean
@@ -2556,6 +2574,8 @@ export type StockPreviewSidePrefs = Pick<StockPreviewPeriodsPref, 'side_panel' |
 export interface Preferences {
   /** 个股详情日 K 首屏显示根数 */
   stock_preview_daily_bars?: number
+  /** 个股详情预加载相邻股票，默认开启 */
+  stock_preview_prefetch?: boolean
   /** 个股详情周期与布局配置 */
   stock_preview_periods?: StockPreviewPeriodsPref
   stock_info_bar_layout?: StockInfoBarLayout | null
@@ -2613,8 +2633,12 @@ export interface Preferences {
   system_notify_enabled: boolean
   /** 模拟盘成交是否推送到 Webhook (默认 false); 开启只影响模拟盘, 不动策略告警与竞价推送 */
   paper_webhook_enabled?: boolean
+  /** 模拟盘成交推送渠道 (多选, 支持多个飞书通道 ID) */
+  paper_webhook_channels?: string[]
   feishu_webhook_url?: string
   feishu_webhook_secret?: string
+  /** 全部飞书 Webhook 通道列表 (首位 id='feishu' 为默认项, 额外项 id='feishu:<slug>') */
+  feishu_webhooks?: FeishuWebhookItem[]
   wecom_webhook_url?: string
   custom_webhook_url?: string
   custom_webhook_secret_set?: boolean
@@ -2643,6 +2667,13 @@ export interface Preferences {
   monitor_ext_fields: { concept: MonitorExtFieldItem | null; industry: MonitorExtFieldItem | null }
   /** 监控中心全局板块范围; 空数组=全部板块(不过滤), ["沪主板","深主板"]=仅沪深主板 */
   monitor_boards?: string[]
+}
+
+export interface FeishuWebhookItem {
+  id: string
+  name: string
+  url: string
+  secret: string
 }
 
 export interface EmailSmtpConfig {
@@ -3055,10 +3086,10 @@ export const api = {
     request<{ tokens: ApiTokenRecord[] }>('/api/settings/api-tokens'),
 
   /** 创建 Token — 明文只在本次响应出现一次 */
-  apiTokenCreate: (name: string, scopes: string[]) =>
+  apiTokenCreate: (name: string, scopes: string[], local_mcp = false) =>
     request<{ token: ApiTokenRecord; plaintext: string }>('/api/settings/api-tokens', {
       method: 'POST',
-      body: JSON.stringify({ name, scopes }),
+      body: JSON.stringify({ name, scopes, local_mcp }),
     }),
 
   apiTokenRevoke: (id: string) =>
@@ -3073,9 +3104,10 @@ export const api = {
     }),
   updateStockPreviewPreferences: (patch: {
     stock_preview_daily_bars?: number
+    stock_preview_prefetch?: boolean
     stock_preview_periods?: StockPreviewPeriodsPref | StockPreviewSidePrefs
   }) =>
-    request<{ stock_preview_daily_bars?: number; stock_preview_periods?: StockPreviewPeriodsPref }>(
+    request<Pick<Preferences, 'stock_preview_daily_bars' | 'stock_preview_prefetch' | 'stock_preview_periods'>>(
       '/api/settings/preferences/stock-preview',
       { method: 'PUT', body: JSON.stringify(patch), quiet: true },
     ),
@@ -3207,8 +3239,7 @@ export const api = {
       { method: 'DELETE' },
     ),
   savePluginKey: (plugin: string, apiKey: string) => {
-    // 先探后存: 后端用候选 Key 实探一次。HTTP 型源秒级; 子进程实探型源(如 TdxQuant
-    // 冷启动 DLL + 预热 + 实探)实测 ~35s, 超时给到 75s 兼顾最坏情况, 报错可读。
+    // 后端保存前会用候选 Key 验证连接，为插件的网络请求预留时间。
     return request<PluginKeyResult>('/api/settings/plugin-key', {
       method: 'POST',
       body: JSON.stringify({ plugin, api_key: apiKey }),
@@ -3432,11 +3463,11 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(cfg),
     }),
-  /** 模拟盘成交推送开关 (只停模拟盘, 不动监控规则与竞价推送) */
-  updatePaperWebhook: (enabled: boolean) =>
-    request<{ paper_webhook_enabled: boolean }>('/api/settings/preferences/paper-webhook', {
+  /** 模拟盘成交推送开关与渠道多选 (只影响模拟盘, 不动监控规则与竞价推送) */
+  updatePaperWebhook: (enabled: boolean, channels?: string[]) =>
+    request<{ paper_webhook_enabled: boolean; paper_webhook_channels: string[] }>('/api/settings/preferences/paper-webhook', {
       method: 'PUT',
-      body: JSON.stringify({ enabled }),
+      body: JSON.stringify(channels === undefined ? { enabled } : { enabled, channels }),
     }),
   updateSystemNotify: (enabled: boolean) =>
     request<{ system_notify_enabled: boolean }>('/api/settings/preferences/system-notify', {
@@ -3456,9 +3487,21 @@ export const api = {
       body: JSON.stringify({ enabled }),
     }),
   updateFeishuWebhook: (url: string, secret: string = '') =>
-    request<{ feishu_webhook_url: string; feishu_webhook_secret: string }>('/api/settings/preferences/feishu-webhook', {
+    request<{ feishu_webhook_url: string; feishu_webhook_secret: string; feishu_webhooks: FeishuWebhookItem[] }>('/api/settings/preferences/feishu-webhook', {
       method: 'PUT',
       body: JSON.stringify({ url, secret }),
+    }),
+  updateFeishuWebhooks: (items: FeishuWebhookItem[]) =>
+    request<{
+      feishu_webhooks: FeishuWebhookItem[]
+      feishu_webhook_url: string
+      feishu_webhook_secret: string
+      webhook_default_channels: string[]
+      review_push_channels: string[]
+      paper_webhook_channels: string[]
+    }>('/api/settings/preferences/feishu-webhooks', {
+      method: 'PUT',
+      body: JSON.stringify({ items }),
     }),
   updateWecomWebhook: (url: string) =>
     request<{ wecom_webhook_url: string }>('/api/settings/preferences/wecom-webhook', {
@@ -3475,7 +3518,7 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ ...config, ...(password !== undefined ? { password } : {}) }),
     }),
-  sendTestWebhook: (channel: 'feishu' | 'wecom' | 'custom' | 'email') =>
+  sendTestWebhook: (channel: string) =>
     request<{ ok: boolean; detail: string }>('/api/settings/preferences/webhook-test', {
       method: 'POST',
       body: JSON.stringify({ channel }),
@@ -3628,6 +3671,12 @@ export const api = {
     }),
 
   // 策略结果列表列配置
+  screenerColumnProfiles: () =>
+    request<ScreenerColumnProfiles>('/api/settings/preferences/screener-column-profiles', { quiet: true }),
+  updateScreenerColumnProfiles: (data: ScreenerColumnProfiles) =>
+    request<{ revision: string }>('/api/settings/preferences/screener-column-profiles', {
+      method: 'PUT', body: JSON.stringify(data), quiet: true,
+    }),
   screenerResultColumns: () =>
     request<{ columns: any[] | null }>('/api/settings/preferences/screener-result-columns'),
   updateScreenerResultColumns: (columns: any[]) =>
@@ -3642,14 +3691,14 @@ export const api = {
   redetectCapabilities: () =>
     request<CapabilitiesResponse>('/api/capabilities/redetect', { method: 'POST' }),
 
-  klineDaily: (symbol: string, days = 120, dateRange?: { start: string; end: string }, extColumns?: string, signal?: AbortSignal, compact = false) =>
+  klineDaily: (symbol: string, days = 120, dateRange?: { start: string; end: string }, extColumns?: string, signal?: AbortSignal, compact = false, quiet = false) =>
     request<KlineDailyResponse>(
       (dateRange
         ? `/api/kline/daily?symbol=${encodeURIComponent(symbol)}&start_date=${dateRange.start}&end_date=${dateRange.end}`
         : `/api/kline/daily?symbol=${encodeURIComponent(symbol)}&days=${days}`)
       + (extColumns ? `&ext_columns=${encodeURIComponent(extColumns)}` : '')
       + (compact ? '&compact=true' : ''),
-      signal ? { signal } : undefined,
+      { signal, quiet },
     ),
   klineDailyLatest: (symbol: string) =>
     request<KlineDailyLatestResponse>(
@@ -3678,7 +3727,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(symbols),
     }),
-  klineMinute: (symbol: string, date?: string, live?: boolean, signal?: AbortSignal) =>
+  klineMinute: (symbol: string, date?: string, live?: boolean, signal?: AbortSignal, quiet = false) =>
     request<{
       symbol: string
       name?: string
@@ -3695,9 +3744,9 @@ export const api = {
       prev_close?: number | null
     }>(
       `/api/kline/minute?symbol=${encodeURIComponent(symbol)}${date ? `&date=${date}` : ''}${live ? '&live=1' : ''}`,
-      signal ? { signal } : undefined,
+      { signal, quiet },
     ),
-  klineMinuteRange: (symbol: string, days = 10, signal?: AbortSignal, asOf?: string) =>
+  klineMinuteRange: (symbol: string, days = 10, signal?: AbortSignal, asOf?: string, quiet = false) =>
     request<{
       symbol: string
       name?: string
@@ -3707,7 +3756,7 @@ export const api = {
       source: 'local' | 'none'
     }>(
       `/api/kline/minute-range?symbol=${encodeURIComponent(symbol)}&days=${days}${asOf ? `&as_of=${encodeURIComponent(asOf)}` : ''}`,
-      signal ? { signal } : undefined,
+      { signal, quiet },
     ),
   indexDaily: (symbol: string, days = 120, dateRange?: { start: string; end: string }) =>
     request<{
@@ -3923,6 +3972,10 @@ export const api = {
     )
     return { presets: data.strategies, load_errors: data.load_errors, legacy_migration: data.legacy_migration }
   },
+  screenerResultExt: (symbols: string[], asOf: string, extColumns: string) =>
+    request<{ values: Record<string, Record<string, unknown>> }>('/api/screener/result-ext', {
+      method: 'POST', body: JSON.stringify({ symbols, as_of: asOf, ext_columns: extColumns }), quiet: true,
+    }),
   screenerRunPreset: (strategy_id: string, pool?: string[], asOf?: string, extColumns?: string, assetType: 'stock' | 'etf' = 'stock', timeframe: '1d' | '1m' = '1d', ensure = false) =>
     request<ScreenerResult>('/api/screener/run_preset', {
       method: 'POST',
@@ -4764,9 +4817,10 @@ export const api = {
   financialStatus: () =>
     request<FinancialStatus>('/api/financials/status'),
 
-  financialMetrics: (symbol?: string) =>
+  financialMetrics: (symbol?: string, quiet = false) =>
     request<{ data: FinancialMetricRecord[] }>(
       `/api/financials/metrics${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ''}`,
+      { quiet },
     ),
 
   financialIncome: (symbol?: string) =>
